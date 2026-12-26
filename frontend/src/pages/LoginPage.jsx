@@ -23,12 +23,13 @@ const FEATURES = [
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [rememberMe, setRememberMe] = useState(true);
   const { login, loading, error } = useAuth();
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const success = await login(email, password);
+    const success = await login(email, password, rememberMe);
     if (success) {
       navigate("/board");
     }
@@ -129,9 +130,16 @@ export default function LoginPage() {
 
             <div className="auth-options">
               <label className="auth-checkbox">
-                <input type="checkbox" defaultChecked />
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                />
                 <span>Remember me</span>
               </label>
+              <Link to="/forgot-password" className="auth-link">
+                Forgot password?
+              </Link>
             </div>
 
             <button type="submit" disabled={loading} className="auth-submit">

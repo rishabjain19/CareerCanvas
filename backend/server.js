@@ -8,6 +8,9 @@ const aiRoutes = require("./routes/aiRoutes");
 
 const app = express();
 
+// Trust the first proxy (Render) so express-rate-limit sees the real client IP
+app.set("trust proxy", 1);
+
 // connect to MongoDB
 connectDB();
 

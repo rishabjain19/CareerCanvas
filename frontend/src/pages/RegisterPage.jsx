@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import OtpInput from "../components/OtpInput";
 
 function IconUser() {
   return (
@@ -35,12 +36,28 @@ function IconEye() {
 }
 
 export default function RegisterPage() {
+  const [step, setStep] = useState("details"); // "details" | "otp"
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const { register, loading, error } = useAuth();
+  const [otp, setOtp] = useState("");
+  const [cooldown, setCooldown] = useState(0);
+  const [notice, setNotice] = useState("");
+  const { requestRegisterOtp, verifyRegisterOtp, loading, error, clearError } = useAuth();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    clearError();
+  }, [clearError]);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setInterval(() => {
+      setCooldown((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [cooldown]);
 
   const hasUppercase = /[A-Z]/.test(password);
   const hasSpecialCharacter = /[^A-Za-z0-9]/.test(password);
@@ -60,12 +77,47 @@ export default function RegisterPage() {
     passwordWidth = "42%";
   }
 
-  const handleSubmit = async (e) => {
+  const handleRequestOtp = async (e) => {
     e.preventDefault();
-    const success = await register(name, email, password);
+    setNotice("");
+    const result = await requestRegisterOtp(name, email, password);
+    if (result.ok) {
+      setStep("otp");
+      setOtp("");
+      setCooldown(result.data.resendAfterSeconds || 60);
+      setNotice(`We sent a 6-digit verification code to ${result.data.email || email}.`);
+    } else if (result.retryAfterSeconds) {
+      setCooldown(result.retryAfterSeconds);
+    }
+  };
+
+  const handleVerifyOtp = async (e) => {
+    e.preventDefault();
+    if (otp.length !== 6) return;
+    const success = await verifyRegisterOtp(email, otp);
     if (success) {
       navigate("/board");
     }
+  };
+
+  const handleResend = async () => {
+    if (cooldown > 0 || loading) return;
+    setNotice("");
+    const result = await requestRegisterOtp(name, email, password);
+    if (result.ok) {
+      setOtp("");
+      setCooldown(result.data.resendAfterSeconds || 60);
+      setNotice("A new 6-digit verification code has been sent.");
+    } else if (result.retryAfterSeconds) {
+      setCooldown(result.retryAfterSeconds);
+    }
+  };
+
+  const handleBackToDetails = () => {
+    clearError();
+    setNotice("");
+    setOtp("");
+    setStep("details");
   };
 
   return (
@@ -82,95 +134,153 @@ export default function RegisterPage() {
           </p>
         </div>
 
-        <h1 className="register-header">Create Account</h1>
-        <p className="register-subheader">
-          Join and keep your career search organised in one place. Add jobs, track progress, and never lose the bigger picture.
-        </p>
+        {step === "details" ? (
+          <>
+            <h1 className="register-header">Create Account</h1>
+            <p className="register-subheader">
+              Join and keep your career search organised in one place. We&apos;ll send a quick OTP to verify your email.
+            </p>
 
-        {error && (
-          <div className="register-error" role="alert">
-            {error}
-          </div>
-        )}
+            {error && (
+              <div className="register-error" role="alert">
+                {error}
+              </div>
+            )}
 
-        <form onSubmit={handleSubmit} className="register-form">
-          <div className="register-field">
-            <label htmlFor="name">Name</label>
-            <div className="register-input-shell">
-              <span className="register-icon"><IconUser /></span>
-              <input
-                id="name"
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-                placeholder="Enter your name"
-                className="register-input"
-              />
-            </div>
-          </div>
+            <form onSubmit={handleRequestOtp} className="register-form">
+              <div className="register-field">
+                <label htmlFor="name">Name</label>
+                <div className="register-input-shell">
+                  <span className="register-icon"><IconUser /></span>
+                  <input
+                    id="name"
+                    type="text"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    required
+                    placeholder="Enter your name"
+                    className="register-input"
+                  />
+                </div>
+              </div>
 
-          <div className="register-field">
-            <label htmlFor="email">Email</label>
-            <div className="register-input-shell">
-              <span className="register-icon"><IconMail /></span>
-              <input
-                id="email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                placeholder="Enter your email"
-                className="register-input"
-              />
-            </div>
-          </div>
+              <div className="register-field">
+                <label htmlFor="email">Email</label>
+                <div className="register-input-shell">
+                  <span className="register-icon"><IconMail /></span>
+                  <input
+                    id="email"
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                    placeholder="Enter your email"
+                    className="register-input"
+                  />
+                </div>
+              </div>
 
-          <div className="register-field">
-            <label htmlFor="password">Password</label>
-            <div className="register-input-shell register-input-shell--password">
-              <span className="register-icon"><IconLock /></span>
-              <input
-                id="password"
-                type={showPassword ? "text" : "password"}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                minLength={8}
-                placeholder="Enter your password"
-                className="register-input"
-              />
+              <div className="register-field">
+                <label htmlFor="password">Password</label>
+                <div className="register-input-shell register-input-shell--password">
+                  <span className="register-icon"><IconLock /></span>
+                  <input
+                    id="password"
+                    type={showPassword ? "text" : "password"}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
+                    minLength={8}
+                    placeholder="Enter your password"
+                    className="register-input"
+                  />
+                  <button
+                    type="button"
+                    className="register-visibility"
+                    onClick={() => setShowPassword((current) => !current)}
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                  >
+                    <IconEye />
+                  </button>
+                </div>
+
+                <div className="register-strength">
+                  <div className="register-strength__label">
+                    <span>Password strength</span>
+                    <strong>{passwordLabel}</strong>
+                  </div>
+                  <div className="register-strength__track" aria-hidden="true">
+                    <span style={{ width: passwordWidth }} />
+                  </div>
+                  <p>Use 8+ characters with an uppercase letter and a special character.</p>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="register-cta"
+              >
+                <span>{loading ? "Sending code…" : "Send Verification Code"}</span>
+                <span aria-hidden="true">→</span>
+              </button>
+            </form>
+          </>
+        ) : (
+          <>
+            <h1 className="register-header">Verify Your Email</h1>
+            <p className="register-subheader">
+              Enter the 6-digit code sent to <strong>{email}</strong>. It expires in 10 minutes.
+            </p>
+
+            {notice && !error && (
+              <div className="auth-success" role="status">
+                {notice}
+              </div>
+            )}
+
+            {error && (
+              <div className="register-error" role="alert">
+                {error}
+              </div>
+            )}
+
+            <form onSubmit={handleVerifyOtp} className="register-form">
+              <div className="register-field">
+                <label>Verification Code</label>
+                <OtpInput value={otp} onChange={setOtp} disabled={loading} />
+              </div>
+
+              <button
+                type="submit"
+                disabled={loading || otp.length !== 6}
+                className="register-cta"
+              >
+                <span>{loading ? "Verifying…" : "Verify & Create Account"}</span>
+                <span aria-hidden="true">→</span>
+              </button>
+            </form>
+
+            <div className="otp-meta">
               <button
                 type="button"
-                className="register-visibility"
-                onClick={() => setShowPassword((current) => !current)}
-                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="otp-link-btn"
+                onClick={handleResend}
+                disabled={cooldown > 0 || loading}
               >
-                <IconEye />
+                {cooldown > 0 ? `Resend code in ${cooldown}s` : "Resend code"}
+              </button>
+              <button
+                type="button"
+                className="otp-link-btn otp-link-btn--muted"
+                onClick={handleBackToDetails}
+                disabled={loading}
+              >
+                Change email
               </button>
             </div>
-
-            <div className="register-strength">
-              <div className="register-strength__label">
-                <span>Password strength</span>
-                <strong>{passwordLabel}</strong>
-              </div>
-              <div className="register-strength__track" aria-hidden="true">
-                <span style={{ width: passwordWidth }} />
-              </div>
-              <p>Use 8+ characters with an uppercase letter and a special character.</p>
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="register-cta"
-          >
-            <span>{loading ? "Creating account…" : "Register"}</span>
-            <span aria-hidden="true">→</span>
-          </button>
-        </form>
+          </>
+        )}
 
         <p className="register-footer">
           Already have an account?{" "}

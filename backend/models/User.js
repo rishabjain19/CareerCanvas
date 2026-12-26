@@ -20,6 +20,26 @@ const userSchema = new mongoose.Schema(
       minlength: 6,
       select: false, // never return password field by default on queries (extra safety on top of not sending it)
     },
+    // --- auth security fields ---
+    emailVerified: {
+      type: Boolean,
+      default: true, // defaults true so existing accounts created before OTP keep working
+    },
+    failedLoginAttempts: {
+      type: Number,
+      default: 0,
+      select: false,
+    },
+    lockUntil: {
+      type: Date,
+      default: null,
+      select: false,
+    },
+    passwordChangedAt: {
+      type: Date,
+      default: null,
+      select: false,
+    },
     // --- optional profile fields, filled in later via the Profile page ---
     college: {
       type: String,
